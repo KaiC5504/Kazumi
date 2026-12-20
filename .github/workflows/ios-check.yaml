@@ -17,10 +17,22 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      # flutter-action can't read a floor (">=X.Y.Z"), which upstream now writes;
+      # we build with that floor, like public-release.yaml.
+      - id: flutter
+        name: Flutter version from pubspec.yaml
+        run: |
+          version=$(sed -n 's/^  flutter: *"\{0,1\}\(>=\)\{0,1\}\([0-9][0-9.]*\)"\{0,1\} *$/\2/p' pubspec.yaml | head -1)
+          if [ -z "$version" ]; then
+            echo "::error file=pubspec.yaml::no 'flutter: X.Y.Z' or 'flutter: \">=X.Y.Z\"' under environment"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - uses: subosito/flutter-action@44ac965b96f18d999802d4b807e3256d5a3f9fa1 # v2.16.0
         with:
           channel: stable
-          flutter-version-file: pubspec.yaml
+          flutter-version: ${{ steps.flutter.outputs.version }}
           # Restoring the 2.2 GB SDK takes as long as installing it, and a miss adds
           # a minute of saving; feature-branch caches can't be read from main anyway.
           cache: false
