@@ -1,33 +1,34 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:kazumi/webview/video/video_webview_controller.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/network/proxy_utils.dart';
 import 'package:kazumi/services/logging/logger.dart';
-import 'package:desktop_webview_window/desktop_webview_window.dart';
+import 'package:webkit_webview/webkit_webview.dart';
 import 'package:kazumi/utils/media.dart';
 
-class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
+class VideoWebviewLinuxImpl extends VideoWebviewController<WebkitWebview> {
   bool bridgeInited = false;
 
   @override
   Future<void> init() async {
     final proxyConfig = _getProxyConfiguration();
-    webviewController ??= await WebviewWindow.create(
-      configuration: CreateConfiguration(
+    webviewController ??= await WebkitWindow.create(
+      configuration: WebkitConfiguration(
         headless: true,
         proxy: proxyConfig,
         userScripts: const [
-          UserScript(
+          WebkitUserScript(
               source: blobScript,
-              injectionTime: UserScriptInjectionTime.documentStart,
+              injectionTime: WebkitUserScriptInjectionTime.documentStart,
               forAllFrames: true),
-          UserScript(
+          WebkitUserScript(
               source: iframeScript,
-              injectionTime: UserScriptInjectionTime.documentEnd,
+              injectionTime: WebkitUserScriptInjectionTime.documentEnd,
               forAllFrames: true),
-          UserScript(
+          WebkitUserScript(
               source: videoScript,
-              injectionTime: UserScriptInjectionTime.documentEnd,
+              injectionTime: WebkitUserScriptInjectionTime.documentEnd,
               forAllFrames: true)
         ],
       ),
@@ -36,7 +37,7 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
     initEventController.add(true);
   }
 
-  ProxyConfiguration? _getProxyConfiguration() {
+  WebkitProxy? _getProxyConfiguration() {
     final bool proxyEnable = GStorage.getSetting(SettingsKeys.proxyEnable);
     if (!proxyEnable) {
       return null;
@@ -50,7 +51,7 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
 
     final (host, port) = parsed;
     KazumiLogger().i('WebView: 代理设置成功 $host:$port');
-    return ProxyConfiguration(host: host, port: port);
+    return WebkitProxy(host: host, port: port);
   }
 
   Future<void> initBridge(bool useLegacyParser) async {
@@ -88,6 +89,20 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
 
   Future<void> initJSBridge(bool useLegacyParser) async {
     webviewController!.addOnWebMessageReceivedCallback((message) async {
+      if (message.startsWith('playlistMessage:')) {
+        final data = jsonDecode(message.substring('playlistMessage:'.length));
+        final String url = data['url'];
+        logEventController.add('Callback received: [playlist] $url');
+        if (url.contains('http') && !isVideoSourceLoaded) {
+          logEventController.add('Loading video source: $url');
+          isIframeLoaded = true;
+          isVideoSourceLoaded = true;
+          videoLoadingEventController.add(false);
+          unloadPage();
+          notifySniffedSource(url, method: data['method'], body: data['body']);
+        }
+        return;
+      }
       if (message.contains('iframeMessage:')) {
         String messageItem =
             Uri.encodeFull(message.replaceFirst('iframeMessage:', ''));
@@ -145,14 +160,16 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
   static const String videoScript = """
     function processVideoElement(video) {
       let src = video.getAttribute('src');
-      if (src && src.trim() !== '' && !src.startsWith('blob:') && !src.includes('googleads')) {
+      if (src && src.includes('http') && !src.startsWith('blob:') && !src.includes('googleads')) {
+        src = video.src;
         window.webkit.messageHandlers.msgToNative.postMessage('videoMessage:' + src);
         return;
       }
       const sources = video.getElementsByTagName('source');
       for (let source of sources) {
         src = source.getAttribute('src');
-        if (src && src.trim() !== '' && !src.startsWith('blob:') && !src.includes('googleads')) {
+        if (src && src.includes('http') && !src.startsWith('blob:') && !src.includes('googleads')) {
+          src = source.src;
           window.webkit.messageHandlers.msgToNative.postMessage('videoMessage:' + src);
           return;
         }
@@ -184,13 +201,29 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
   """;
 
   static const String blobScript = """
+    const _fetchMethods = new WeakMap();
+    const _fetch = window.fetch;
+    if (_fetch) {
+        window.fetch = function (input, init) {
+            const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+            return _fetch.apply(window, arguments).then((response) => {
+                _fetchMethods.set(response, method);
+                return response;
+            });
+        };
+    }
+
+    function postPlaylist(url, method, body) {
+        window.webkit.messageHandlers.msgToNative.postMessage('playlistMessage:' + JSON.stringify({ url: String(url), method: String(method), body: body }));
+    }
+
     const _r_text = window.Response.prototype.text;
     window.Response.prototype.text = function () {
         return new Promise((resolve, reject) => {
             _r_text.call(this).then((text) => {
                 resolve(text);
                 if (text.trim().startsWith("#EXTM3U")) {
-                    window.webkit.messageHandlers.msgToNative.postMessage('videoMessage:' + this.url);
+                    postPlaylist(this.url, _fetchMethods.get(this) || 'GET', text);
                 }
             }).catch(reject);
         });
@@ -202,7 +235,7 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
             try {
                 let content = this.responseText;
                 if (content.trim().startsWith("#EXTM3U")) {
-                    window.webkit.messageHandlers.msgToNative.postMessage('videoMessage:' + args[1]);
+                    postPlaylist(args[1], args[0], content);
                 };
             } catch { }
         });

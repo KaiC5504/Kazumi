@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:kazumi/pages/player/player_item_panel.dart';
 import 'package:kazumi/pages/player/player_keyboard_shortcuts.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
+import 'package:kazumi/pages/player/super_resolution_dialog.dart';
 import 'package:kazumi/pages/player/player_panel_hold.dart';
 import 'package:kazumi/pages/player/player_pointer_interaction.dart';
 import 'package:kazumi/pages/player/player_gesture_detector.dart';
@@ -132,6 +133,8 @@ class _PlayerItemState extends State<PlayerItem>
   Timer? mouseScrollerTimer;
   Timer? _adjustmentHudHideTimer;
   DateTime? _pausedAt;
+  late final StreamSubscription<Duration> _danmakuPositionSubscription;
+  late Duration _lastDanmakuPosition;
   final Set<PlayerPanelHold> _playerPanelHolds = <PlayerPanelHold>{};
   int _openPlayerMenuCount = 0;
   PlayerPanelHold? _progressBarDragHold;
@@ -879,11 +882,11 @@ class _PlayerItemState extends State<PlayerItem>
     _screenshotFeedbackController.forward(from: 0);
   }
 
-  Future<void> handleSuperResolutionChange(SuperResolutionMode mode) async {
+  Future<void> showSuperResolutionDialog() async {
     if (!mounted) return;
 
     // The mediacodec_embed renderer cannot apply super-resolution shaders.
-    if (Platform.isAndroid && mode != SuperResolutionMode.off) {
+    if (Platform.isAndroid) {
       final String androidVideoRenderer =
           GStorage.getSetting(SettingsKeys.androidVideoRenderer);
 
@@ -907,78 +910,25 @@ class _PlayerItemState extends State<PlayerItem>
       }
     }
 
-    final bool requiresPerformanceWarning = mode == SuperResolutionMode.quality;
-    final bool warningDisabled = GStorage.getSetting(
-      SettingsKeys.disableSuperResolutionWarning,
+    final selection = await KazumiDialog.show<SuperResolutionSelection>(
+      builder: (context) => SuperResolutionDialog(
+        mode: playerController.playback.superResolutionMode,
+        shader: SuperResolutionShader.fromStorageValue(
+          GStorage.getSetting(SettingsKeys.superResolutionShader),
+        ),
+      ),
     );
-
-    if (requiresPerformanceWarning && !warningDisabled) {
-      bool confirmed = false;
-
-      await KazumiDialog.show(builder: (context) {
-        bool dontAskAgain = false;
-
-        return StatefulBuilder(builder: (context, setState) {
-          return AlertDialog(
-            title: const Text('性能提示'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('启用超分辨率（质量档）可能会造成设备卡顿，是否继续？'),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Checkbox(
-                      value: dontAskAgain,
-                      onChanged: (value) =>
-                          setState(() => dontAskAgain = value ?? false),
-                    ),
-                    const Text('下次不再询问'),
-                  ],
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () async {
-                  if (dontAskAgain) {
-                    await GStorage.putSetting(
-                      SettingsKeys.disableSuperResolutionWarning,
-                      true,
-                    );
-                  }
-                  if (!context.mounted) return;
-                  KazumiDialog.dismiss(context: context);
-                },
-                child: const Text('取消'),
-              ),
-              TextButton(
-                onPressed: () async {
-                  confirmed = true;
-                  if (dontAskAgain) {
-                    await GStorage.putSetting(
-                      SettingsKeys.disableSuperResolutionWarning,
-                      true,
-                    );
-                  }
-                  if (!context.mounted) return;
-                  KazumiDialog.dismiss(context: context);
-                },
-                child: const Text('确认'),
-              ),
-            ],
-          );
-        });
-      });
-
-      if (confirmed && mounted) {
-        playerController.setShader(mode);
-      }
-    } else {
-      playerController.setShader(mode);
-    }
+    if (selection == null || !mounted) return;
+    final (mode, shader) = selection;
+    await GStorage.putSetting<int>(
+      SettingsKeys.defaultSuperResolutionMode,
+      mode.storageValue,
+    );
+    await GStorage.putSetting<int>(
+      SettingsKeys.superResolutionShader,
+      shader.storageValue,
+    );
+    await playerController.setShader(mode);
   }
 
   void handleFullscreen() {
@@ -1161,48 +1111,40 @@ class _PlayerItemState extends State<PlayerItem>
     return DanmakuItemType.scroll;
   }
 
-  void _emitDanmakusForCurrentPosition() {
-    if (playerController.playback.currentPosition.inMicroseconds == 0 ||
-        playerController.playback.playerPlaying != true ||
-        playerController.danmaku.danmakuOn != true) {
+  // Wall-clock playback beyond which a position change is a jump.
+  static const _maxPlaybackStep = Duration(milliseconds: 1500);
+
+  void _emitDanmakusPlayedTo(Duration position) {
+    final previous = _lastDanmakuPosition;
+    final step = position - previous;
+    if (step.abs() > _maxPlaybackStep * playerController.playback.playerSpeed) {
+      _lastDanmakuPosition = position;
+      playerController.danmaku.canvasController.clear();
+      return;
+    }
+    if (step <= Duration.zero) {
+      return;
+    }
+    _lastDanmakuPosition = position;
+    if (!playerController.playback.playerPlaying ||
+        playerController.playback.playerBuffering ||
+        !playerController.danmaku.danmakuOn) {
       return;
     }
 
-    final danmakus = playerController.danmaku
-        .danmakusForPlaybackPosition(playerController.playback.currentPosition);
-    final danmakuCount = danmakus.length;
-    for (final entry in danmakus.asMap().entries) {
-      final idx = entry.key;
-      final danmaku = entry.value;
-      if (!_isDanmakuSourceEnabled(danmaku)) {
+    for (final danmaku
+        in playerController.danmaku.danmakusPlayedBetween(previous, position)) {
+      if (!_isDanmakuSourceEnabled(danmaku) ||
+          myController.isDanmakuBlocked(danmaku.message)) {
         continue;
       }
-
-      final color = _danmakuColor ? danmaku.color : Colors.white;
-      final delay = DanmakuTimeline.staggerDelayMilliseconds(
-        index: idx,
-        total: danmakuCount,
+      playerController.danmaku.canvasController.addDanmaku(
+        DanmakuContentItem(
+          danmaku.message,
+          color: _danmakuColor ? danmaku.color : Colors.white,
+          type: _danmakuItemType(danmaku),
+        ),
       );
-      final scheduledDanmakuGeneration =
-          playerController.danmaku.scheduledDanmakuGeneration;
-      Future.delayed(Duration(milliseconds: delay), () {
-        if (!mounted ||
-            !playerController.playback.playerPlaying ||
-            playerController.playback.playerBuffering ||
-            !playerController.danmaku.danmakuOn ||
-            playerController.danmaku.scheduledDanmakuGeneration !=
-                scheduledDanmakuGeneration ||
-            myController.isDanmakuBlocked(danmaku.message)) {
-          return;
-        }
-        playerController.danmaku.canvasController.addDanmaku(
-          DanmakuContentItem(
-            danmaku.message,
-            color: color,
-            type: _danmakuItemType(danmaku),
-          ),
-        );
-      });
     }
   }
 
@@ -1211,7 +1153,6 @@ class _PlayerItemState extends State<PlayerItem>
       playerController.syncPlaybackState();
       unawaited(_updateAndroidPIPActions());
       _syncAudioServiceState();
-      _emitDanmakusForCurrentPosition();
       if (!playerController.panel.volumeSeeking) {
         if (isDesktop()) {
           playerController.playback
@@ -1440,6 +1381,9 @@ class _PlayerItemState extends State<PlayerItem>
         GStorage.getSetting(SettingsKeys.defaultShortcutForwardPlaySpeed);
     unawaited(_bindAudioService());
     playerTimer = getPlayerTimer();
+    _lastDanmakuPosition = playerController.playback.playerPosition;
+    _danmakuPositionSubscription =
+        playerController.playback.positionStream.listen(_emitDanmakusPlayedTo);
     windowManager.addListener(this);
     showVideoController();
     _danmakuSourceSubscription = GStorage.watchSettings(
@@ -1455,7 +1399,7 @@ class _PlayerItemState extends State<PlayerItem>
       _danmakuGamerSource = after[DanmakuSourceKind.gamer]!;
       _danmakuDanDanSource = after[DanmakuSourceKind.dandan]!;
       if (turnedOff(before, after)) {
-        playerController.danmaku.clearAndInvalidateScheduledDanmakus();
+        playerController.danmaku.canvasController.clear();
       }
     });
   }
@@ -1473,6 +1417,7 @@ class _PlayerItemState extends State<PlayerItem>
     hideTimer?.cancel();
     mouseScrollerTimer?.cancel();
     _adjustmentHudHideTimer?.cancel();
+    _danmakuPositionSubscription.cancel();
     _panelVisibilityController.dispose();
     _screenshotFeedbackController.dispose();
     _disposePlayerMenu();
@@ -1649,8 +1594,8 @@ class _PlayerItemState extends State<PlayerItem>
                             handleProgressBarDragStart:
                                 handleProgressBarDragStart,
                             handleProgressBarDragEnd: handleProgressBarDragEnd,
-                            handleSuperResolutionChange:
-                                handleSuperResolutionChange,
+                            showSuperResolutionDialog:
+                                showSuperResolutionDialog,
                             onNextEpisode: () => handlePreNextEpisode('next'),
                             panelVisibilityController:
                                 _panelVisibilityController,

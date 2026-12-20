@@ -58,6 +58,7 @@ void main() {
                   CollectType.watching.value,
                 ),
             ],
+            ratingLabelOf: (_) => null,
             showRating: false,
             layout: layout,
             classic: classic,

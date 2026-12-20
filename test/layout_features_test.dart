@@ -70,6 +70,7 @@ void main() {
                     ),
                 ],
                 watchProgress: const {1: '看到 第3集'},
+                ratingLabelOf: (_) => null,
                 showRating: false,
                 layout: layout,
                 classic: classic,

@@ -470,7 +470,6 @@ class DownloadManager implements IDownloadManager {
           episode, bangumiId, pluginName, task.episodeNumber);
 
       episode.status = DownloadStatus.downloading;
-      episode.networkM3u8Url = m3u8Url;
       _notifyProgress(task, episode);
 
       // Pre-upscaled episodes are always a single mp4 served by another Kazumi
@@ -985,6 +984,7 @@ class DownloadManager implements IDownloadManager {
 
   Future<String> _fetchM3u8(
       String url, Map<String, String> headers, CancelToken cancelToken) async {
+    if (path.isAbsolute(url)) return File(url).readAsString();
     final fetchToken = CancelToken();
 
     if (cancelToken.isCancelled) {

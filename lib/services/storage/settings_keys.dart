@@ -428,9 +428,9 @@ class SettingsKeys {
     1,
     group: SettingGroup.player,
   );
-  static const disableSuperResolutionWarning = SettingKey<bool>(
-    _SettingBoxKey.disableSuperResolutionWarning,
-    false,
+  static const superResolutionShader = SettingKey<int>(
+    'superResolutionShader',
+    1,
     group: SettingGroup.player,
   );
   static const playerDisableAnimations = SettingKey<bool>(
@@ -818,7 +818,7 @@ class SettingsKeys {
     androidVideoRenderer,
     androidAutoEnterPIP,
     defaultSuperResolutionMode,
-    disableSuperResolutionWarning,
+    superResolutionShader,
     playerDisableAnimations,
     playerLogLevel,
     timelineNotShowAbandonedBangumis,
@@ -957,7 +957,6 @@ class _SettingBoxKey {
       androidVideoRenderer = 'androidVideoRenderer',
       androidAutoEnterPIP = 'androidAutoEnterPIP',
       defaultSuperResolutionMode = 'defaultSuperResolutionType',
-      disableSuperResolutionWarning = 'superResolutionWarn',
       playerDisableAnimations = 'playerDisableAnimations',
       playerLogLevel = 'playerLogLevel',
       timelineNotShowAbandonedBangumis = 'timelineNotShowAbandonedBangumis',

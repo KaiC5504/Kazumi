@@ -10,6 +10,7 @@ import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/modules/roads/road_module.dart';
 import 'package:kazumi/pages/video/episode_layout.dart';
 import 'package:kazumi/services/player/episode_order_store.dart';
+import 'package:kazumi/utils/episode_url.dart';
 
 class EpisodeSelectionPanel extends StatefulWidget {
   const EpisodeSelectionPanel({
@@ -34,6 +35,8 @@ class EpisodeSelectionPanel extends StatefulWidget {
   final int selectedEpisode;
   final void Function(int episode, int road) onEpisodeSelected;
   final ValueChanged<int>? onDownload;
+
+  /// Keyed by [episodeUrlKey].
   final Map<String, DownloadEpisode> downloads;
   final bool isOffline;
   final bool isPlaying;
@@ -354,7 +357,8 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel> {
                             episode == widget.selectedEpisode,
                         isPlaying: widget.isPlaying,
                         isOffline: widget.isOffline,
-                        download: widget.downloads[road.data[episode - 1]],
+                        download:
+                            widget.downloads[episodeUrlKey(road.data[episode - 1])],
                         disableAnimations: widget.disableAnimations,
                         onTap: () =>
                             widget.onEpisodeSelected(episode, _visibleRoad),

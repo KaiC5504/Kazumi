@@ -148,34 +148,41 @@ class _CollectPageState extends State<CollectPage> with KazumiDialogOwner {
         top: false,
         bottom: false,
         child: Observer(
-          builder: (context) => CollectLibraryView(
-            title: '追番',
-            actions: [
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Tooltip(
-                  message: '同步收藏',
-                  child: StateActionButton.tonal(
-                    text: '同步',
-                    onPressed: _syncDialogOpen || _pendingIds.isNotEmpty
-                        ? null
-                        : _sync,
-                    icon: Icons.sync_rounded,
+          builder: (context) {
+            final showRating = GStorage.getSetting(SettingsKeys.showRating);
+            final ratings = showRating
+                ? collectController.ratingLabels
+                : const <int, String?>{};
+            return CollectLibraryView(
+              title: '追番',
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Tooltip(
+                    message: '同步收藏',
+                    child: StateActionButton.tonal(
+                      text: '同步',
+                      onPressed: _syncDialogOpen || _pendingIds.isNotEmpty
+                          ? null
+                          : _sync,
+                      icon: Icons.sync_rounded,
+                    ),
                   ),
                 ),
-              ),
-            ],
-            entries: collectController.collectibles.toList(),
-            showRating: GStorage.getSetting(SettingsKeys.showRating),
-            watchProgress: _watchProgress,
-            layout: _layout,
-            onLayoutChanged: _changeLayout,
-            classic: ClassicLayout.enabled,
-            canEdit: (item) =>
-                !_syncDialogOpen && !_pendingIds.contains(item.id),
-            onOpen: (item) => context.pushNamed('/info/', arguments: item),
-            onChangeType: (item, type) => unawaited(_changeType(item, type)),
-          ),
+              ],
+              entries: collectController.collectibles.toList(),
+              ratingLabelOf: (item) => ratings[item.id],
+              showRating: showRating,
+              watchProgress: _watchProgress,
+              layout: _layout,
+              onLayoutChanged: _changeLayout,
+              classic: ClassicLayout.enabled,
+              canEdit: (item) =>
+                  !_syncDialogOpen && !_pendingIds.contains(item.id),
+              onOpen: (item) => context.pushNamed('/info/', arguments: item),
+              onChangeType: (item, type) => unawaited(_changeType(item, type)),
+            );
+          },
         ),
       ),
     );

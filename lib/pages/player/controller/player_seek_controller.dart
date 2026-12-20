@@ -59,7 +59,7 @@ class PlayerSeekController {
     final normalizedTarget = _normalize(target);
     _playback.currentPosition = normalizedTarget;
     _onSeek?.call(normalizedTarget);
-    _danmaku.clearAndInvalidateScheduledDanmakus();
+    _danmaku.canvasController.clear();
 
     return _seekQueue.run(() async {
       if (!_playback.isCurrentPlayer(player)) {

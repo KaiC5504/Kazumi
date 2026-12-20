@@ -1,5 +1,6 @@
 // ignore_for_file: library_private_types_in_public_api
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -76,6 +77,12 @@ abstract class _PlayerPlaybackController with Store {
   _OwnedPlayer? _ownedPlayer;
   Player? get mediaPlayer => _ownedPlayer?.player;
   VideoController? videoController;
+
+  final StreamController<Duration> _positions =
+      StreamController<Duration>.broadcast();
+
+  // Positions of whichever player is current.
+  Stream<Duration> get positionStream => _positions.stream;
 
   final AsyncSerialQueue _prefetchWrites = AsyncSerialQueue();
   bool _prefetchSuspendWanted = false;
@@ -307,6 +314,11 @@ abstract class _PlayerPlaybackController with Store {
       return null;
     }
     _ownedPlayer = candidate;
+    player.stream.position.listen((position) {
+      if (isCurrentPlayer(player)) {
+        _positions.add(position);
+      }
+    });
     cachePolicy.startWatching();
 
     try {
@@ -393,9 +405,7 @@ abstract class _PlayerPlaybackController with Store {
             GStorage.getSetting(SettingsKeys.androidVideoRenderer);
 
         if (androidVideoRenderer == 'auto') {
-          // Android 14 及以上使用基于 Vulkan 的 MPV GPU-NEXT 视频输出，着色器性能更好
-          // GPU-NEXT 需要 Vulkan 1.2 支持
-          // 避免 Android 13 及以下设备上部分机型 Vulkan 支持不佳导致的黑屏问题
+          // Older Vulkan drivers may render gpu-next as a black screen.
           final int androidSdkVersion =
               await PlatformEnvironmentService.getAndroidSdkVersion();
           if (!isCurrentPlayer(player)) {
@@ -502,6 +512,19 @@ abstract class _PlayerPlaybackController with Store {
       if (!identical(mediaPlayer, currentPlayer)) {
         return;
       }
+      final useCompute = SuperResolutionShader.fromStorageValue(
+              GStorage.getSetting(SettingsKeys.superResolutionShader)) ==
+          SuperResolutionShader.compute;
+      final efficiencyShaders = useCompute
+          ? (Platform.isAndroid
+              ? mpvAnime4KShadersLiteComputeMobile
+              : mpvAnime4KShadersLiteCompute)
+          : mpvAnime4KShadersLite;
+      final qualityShaders = useCompute
+          ? (Platform.isAndroid
+              ? mpvAnime4KShadersComputeMobile
+              : mpvAnime4KShadersCompute)
+          : mpvAnime4KShaders;
       switch (mode) {
         case SuperResolutionMode.efficiency:
           await pp.command([
@@ -510,7 +533,7 @@ abstract class _PlayerPlaybackController with Store {
             'set',
             buildShadersAbsolutePath(
               shaderAssetService.shadersDirectory.path,
-              mpvAnime4KShadersLite,
+              efficiencyShaders,
             ),
           ]);
           break;
@@ -532,7 +555,7 @@ abstract class _PlayerPlaybackController with Store {
             'set',
             buildShadersAbsolutePath(
               shaderAssetService.shadersDirectory.path,
-              mpvAnime4KShaders,
+              qualityShaders,
             ),
           ]);
           break;

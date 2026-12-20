@@ -40,11 +40,13 @@ class CollectLibraryView extends StatefulWidget {
     required this.layout,
     required this.onLayoutChanged,
     this.classic = false,
+    required this.ratingLabelOf,
   });
 
   final String title;
   final List<Widget> actions;
   final List<CollectedBangumi> entries;
+  final String? Function(BangumiItem) ratingLabelOf;
   final bool showRating;
   final Map<int, String> watchProgress;
   final ValueChanged<BangumiItem> onOpen;
@@ -464,12 +466,15 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
 
   Widget _list(List<CollectedBangumi> entries, double contentWidth) {
     const spacing = 12.0;
-    final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14)
-        .clamp(1.0, double.infinity);
+    final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
+      1.0,
+      double.infinity,
+    );
     final minWidth = 300 + 160 * (textScale - 1);
     final preferredWidth = 400 + 160 * (textScale - 1);
-    final maxColumns =
-        ((contentWidth + spacing) / (minWidth + spacing)).floor().clamp(1, 12);
+    final maxColumns = ((contentWidth + spacing) / (minWidth + spacing))
+        .floor()
+        .clamp(1, 12);
     final columns = ((contentWidth + spacing) / (preferredWidth + spacing))
         .ceil()
         .clamp(1, maxColumns);
@@ -479,7 +484,7 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
           child: _CollectListTile(
             key: ValueKey('collect-${entries[index].bangumiItem.id}'),
             entry: entries[index],
-            showRating: widget.showRating,
+            rating: _ratingOf(entries[index].bangumiItem),
             watchProgress:
                 widget.watchProgress[entries[index].bangumiItem.id],
             onOpen: () => widget.onOpen(entries[index].bangumiItem),
@@ -520,6 +525,9 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
           ? (type) => widget.onChangeType(entry.bangumiItem, type)
           : null;
 
+  String? _ratingOf(BangumiItem item) =>
+      widget.showRating ? widget.ratingLabelOf(item) : null;
+
   Widget _grid(List<CollectedBangumi> entries, double contentWidth,
       {required CollectType? type}) {
     if (widget.classic) return _classicGrid(entries, contentWidth);
@@ -534,20 +542,31 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
         ? 3
         : ((contentWidth + spacing) / (minWidth + spacing)).floor().clamp(1, 6);
     final width = (contentWidth - spacing * (columns - 1)) / columns;
+    final metrics = _CollectPosterMetrics(context, width);
+    final layouts = [
+      for (final entry in entries)
+        metrics.layout(
+          _ratingOf(entry.bangumiItem),
+          type == null ? CollectType.fromValue(entry.type).label : null,
+        ),
+    ];
+    final extent = layouts.fold<double>(
+      0,
+      (largest, layout) => layout.extent > largest ? layout.extent : largest,
+    );
     return SliverGrid.builder(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
         crossAxisSpacing: spacing,
         mainAxisSpacing: portrait ? 12 : spacing,
-        mainAxisExtent: _CollectPosterCard.extent(width, scaler,
-            showRating: widget.showRating, showStatus: type == null),
+        mainAxisExtent: extent,
       ),
       itemCount: entries.length,
       itemBuilder: (context, index) => _CollectPosterCard(
         key: ValueKey('collect-${entries[index].bangumiItem.id}'),
         entry: entries[index],
-        showRating: widget.showRating,
-        showStatus: type == null,
+        metrics: metrics,
+        layout: layouts[index],
         watchProgress: widget.watchProgress[entries[index].bangumiItem.id],
         onOpen: () => widget.onOpen(entries[index].bangumiItem),
         onChangeType: _changeTypeFor(entries[index]),
@@ -564,20 +583,21 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
             ? 5
             : 3;
     final width = (contentWidth - spacing * (columns - 1)) / columns;
+    final metrics = _CollectPosterMetrics(context, width);
+    final layout = metrics.layout(null, null);
     return SliverGrid.builder(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
         crossAxisSpacing: spacing,
         mainAxisSpacing: spacing,
-        mainAxisExtent: _CollectPosterCard.classicExtent(
-            width, MediaQuery.textScalerOf(context)),
+        mainAxisExtent: _CollectPosterCard.classicExtent(width, metrics.scaler),
       ),
       itemCount: entries.length,
       itemBuilder: (context, index) => _CollectPosterCard(
         key: ValueKey('collect-${entries[index].bangumiItem.id}'),
         entry: entries[index],
-        showRating: false,
-        showStatus: false,
+        metrics: metrics,
+        layout: layout,
         classic: true,
         watchProgress: widget.watchProgress[entries[index].bangumiItem.id],
         onOpen: () => widget.onOpen(entries[index].bangumiItem),
