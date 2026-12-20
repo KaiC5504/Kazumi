@@ -5,7 +5,7 @@
     python scripts/testflight.py start [--dry-run] [--again]  # build origin/main's head
     python scripts/testflight.py watch [RUN_ID]             # poll until done, then report
     python scripts/testflight.py publish-latest [--required] [--notes TEXT]
-        # after a run passes: tell installed apps about it (HK latest.json)
+        # after a run passes: tell installed apps about it (latest.json)
 
 start refuses unless origin/main passed scripts/partner_check.py, carries all of
 upstream/main and the `testflight` environment is locked to main with its secrets in
@@ -52,8 +52,8 @@ FIELDS = "databaseId,displayTitle,status,conclusion,headSha,headBranch,event,url
 # ends it.
 WATCH_RETRIES = 5
 # The app reads this on every launch (lib/services/update/testflight_update.dart).
-LATEST_HOST = "KaiCHK"
-LATEST_PATH = "/srv/app/latest.json"
+LATEST_HOST = "KaiCVPS"
+LATEST_PATH = "/srv/kazumi-app/latest.json"
 
 
 def run(*args: str) -> str:
@@ -275,7 +275,7 @@ def ssh(command: str, stdin: str | None = None) -> str:
 
 
 def publish(build: int, version: str | None, notes: str, required: bool) -> int:
-    """Writes latest.json on HK."""
+    """Writes latest.json on the library server."""
     if not isinstance(version, str) or not version:
         # The app ignores a latest.json without a version, so the prompt would never show.
         raise SystemExit(f"No version for build {build}; not publishing.")
@@ -284,7 +284,7 @@ def publish(build: int, version: str | None, notes: str, required: bool) -> int:
     if raw.strip():
         previous = json.loads(raw)
     if previous.get("build", 0) > build:
-        raise SystemExit(f"HK already announces build {previous['build']}, newer than {build}.")
+        raise SystemExit(f"latest.json already announces build {previous['build']}, newer than {build}.")
 
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     latest_json = {
@@ -300,7 +300,7 @@ def publish(build: int, version: str | None, notes: str, required: bool) -> int:
         f"sudo tee {LATEST_PATH}.tmp >/dev/null && sudo chmod 644 {LATEST_PATH}.tmp && "
         f"sudo mv {LATEST_PATH}.tmp {LATEST_PATH}", stdin=body)
     print(f"published {version} ({build})" + (" as required" if required else "")
-          + " -> https://hk.kaic5504.com/app/latest.json")
+          + " -> https://kazumi.kaic5504.com/app/latest.json")
     print(body)
     return 0
 

@@ -68,8 +68,12 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 const librarySite = 'https://kazumi.kaic5504.com';
+const syncPlay = 'kazumi.kaic5504.com:8999';
+
+/// The retired HK relay: builds before its retirement saved it, and it no
+/// longer answers.
 const hkSite = 'https://hk.kaic5504.com';
-const syncPlay = 'hk.kaic5504.com:8999';
+const hkSyncPlay = 'hk.kaic5504.com:8999';
 const room = 'kaic-room';
 const viewKey = 'view-key-from-invite';
 const herName = '她';
@@ -118,7 +122,7 @@ void main() {
           'syncplay': syncPlay,
           'syncplayTls': true,
           'room': room,
-          'mirrors': [hkSite],
+          'mirrors': <String>[],
         },
         '/api/episodes' => {
           'episodes': [_episodeJson()],
@@ -176,8 +180,8 @@ void main() {
       'libraryDisplayName': herName,
       'libraryMirrors': hkSite,
       'libraryRoom': room,
-      'syncPlayEndPoint': syncPlay,
-      'librarySyncPlayEndPoint': syncPlay,
+      'syncPlayEndPoint': hkSyncPlay,
+      'librarySyncPlayEndPoint': hkSyncPlay,
       'libraryDeviceId': herDevice,
       if (routeCheck)
         'libraryRouteCheck': RouteCheckResult(
@@ -201,8 +205,12 @@ void main() {
       expect(defaultLibraryServer, librarySite);
     });
 
-    test('the update prompt reads latest.json on HK and opens TestFlight', () {
-      expect(TestflightUpdate.latestUri.toString(), '$hkSite/app/latest.json');
+    test('the update prompt reads latest.json on the library server and '
+        'opens TestFlight', () {
+      expect(
+        TestflightUpdate.latestUri.toString(),
+        '$librarySite/app/latest.json',
+      );
       expect(TestflightUpdate.replacesUpstream, isTrue);
       expect(
         TestflightUpdate.testflightUri.toString(),
@@ -210,8 +218,8 @@ void main() {
       );
     });
 
-    test('rules come through the HK mirror, which is on by default', () {
-      expect(ApiEndpoints.pluginShopMirror, '$hkSite/rules/');
+    test('rules come through the library server mirror, on by default', () {
+      expect(ApiEndpoints.pluginShopMirror, '$librarySite/rules/');
       expect(GStorage.getSetting(SettingsKeys.enableGitProxy), isTrue);
     });
   });
@@ -245,16 +253,16 @@ void main() {
       final box = Hive.box<dynamic>('setting');
       expect(box.get('libraryServer'), librarySite);
       expect(box.get('libraryKey'), viewKey);
-      expect(box.get('libraryMirrors'), hkSite);
+      expect(box.get('libraryMirrors'), '');
       expect(box.get('syncPlayEndPoint'), syncPlay);
       expect(box.get('librarySyncPlayEndPoint'), syncPlay);
 
-      // The one-time route check runs in the background and tries HK.
+      // The one-time route check still runs, against the library server only.
       await recorded(
         () => until(() => c.routeVersion.value > routes, 'the route check'),
       );
       expect(
-        seen.any((s) => s.url.host == 'hk.kaic5504.com'),
+        seen.every((s) => s.url.host == 'kazumi.kaic5504.com'),
         isTrue,
         reason: urls().join('\n'),
       );
@@ -283,7 +291,8 @@ void main() {
       expect(c.pendingInvite.value, isNull);
     });
 
-    test('the lobby goes through HK under her name, and leaving says so', () {
+    test('with HK gone the lobby falls back to the library server under her '
+        'name, and leaving says so', () {
       return recorded(() async {
         await seedBuild27();
         final c = library();
@@ -297,12 +306,11 @@ void main() {
         expect(
           urls(),
           containsAll([
-            'GET $hkSite/api/config',
-            'GET $hkSite/api/episodes',
-            'POST $hkSite/api/room/heartbeat',
+            'GET $librarySite/api/config',
+            'GET $librarySite/api/episodes',
+            'POST $librarySite/api/room/heartbeat',
           ]),
         );
-        expect(seen.where((s) => s.url.host != 'hk.kaic5504.com'), isEmpty);
         expect(bodies['/api/room/heartbeat']!.first, {
           'deviceId': herDevice,
           'name': herName,
@@ -310,13 +318,15 @@ void main() {
           'episodeId': null,
         });
 
+        seen.clear();
         await c.leaveLobby();
-        expect(urls().last, 'POST $hkSite/api/room/leave');
+        expect(urls(), ['POST $librarySite/api/room/leave']);
         expect(bodies['/api/room/leave']!.single, {'deviceId': herDevice});
       });
     });
 
-    test('a config refresh leaves her settings as they were', () {
+    test('the first lobby refresh drops HK, moves SyncPlay to the library '
+        'server and keeps the rest', () {
       return recorded(() async {
         await seedBuild27();
         final box = Hive.box<dynamic>('setting');
@@ -324,36 +334,38 @@ void main() {
         final c = library();
         await c.enterLobby();
         await c.leaveLobby();
+        expect(box.get('libraryMirrors'), '');
+        expect(box.get('syncPlayEndPoint'), syncPlay);
+        expect(box.get('librarySyncPlayEndPoint'), syncPlay);
         for (final key in [
           'libraryServer',
           'libraryKey',
           'libraryDisplayName',
-          'libraryMirrors',
           'libraryRoom',
-          'syncPlayEndPoint',
-          'librarySyncPlayEndPoint',
           'libraryDeviceId',
           'libraryRouteCheck',
         ]) {
           expect(box.get(key), before[key], reason: key);
         }
+
+        seen.clear();
+        await c.enterLobby();
+        await c.leaveLobby();
+        expect(seen.where((s) => s.url.host != 'kazumi.kaic5504.com'), isEmpty);
       });
     });
 
-    test('streams and downloads try HK first, then the library server', () {
-      return seedBuild27().then((_) {
-        library();
+    test('after the refresh, streams and downloads use only the library '
+        'server', () {
+      return recorded(() async {
+        await seedBuild27();
+        final c = library();
+        await c.enterLobby();
+        await c.leaveLobby();
         final url = '$librarySite/episodes/$episodeId/video.mp4?token=$viewKey';
-        expect(MirrorRegistry.expand!(url), [
-          '$hkSite/episodes/$episodeId/video.mp4?token=$viewKey',
-          url,
-        ]);
+        expect(MirrorRegistry.expand!(url), [url]);
+        expect(c.router.order.map((h) => h.toString()), [librarySite]);
       });
-    });
-
-    test('HK still comes first if her route check never got stored', () async {
-      await seedBuild27(routeCheck: false);
-      expect(library().router.order.first.toString(), hkSite);
     });
 
     test('the stored route check is not run again', () async {
@@ -412,7 +424,7 @@ void main() {
           () => bodies['/api/room/leave'] != null,
           'leaving the room',
         );
-        expect(urls(), contains('POST $hkSite/api/room/leave'));
+        expect(urls(), contains('POST $librarySite/api/room/leave'));
       });
     });
 
@@ -499,27 +511,39 @@ void main() {
       expect(hello['Hello']['room']['name'], room);
     });
 
-    test('her saved endpoint is hk.kaic5504.com:8999', () async {
-      await seedBuild27();
-      final parsed = parseSyncPlayEndPoint(
-        GStorage.getSetting(SettingsKeys.syncPlayEndPoint),
-      )!;
-      expect(parsed.host, 'hk.kaic5504.com');
-      expect(parsed.port, 8999);
+    test('after the lobby refresh her endpoint is kazumi.kaic5504.com:8999, '
+        'still with TLS', () {
+      return recorded(() async {
+        await seedBuild27();
+        final c = library();
+        await c.enterLobby();
+        await c.leaveLobby();
+        final saved = GStorage.getSetting(SettingsKeys.syncPlayEndPoint);
+        final parsed = parseSyncPlayEndPoint(saved)!;
+        expect(parsed.host, 'kazumi.kaic5504.com');
+        expect(parsed.port, 8999);
+        expect(
+          GStorage.getSetting(SettingsKeys.librarySyncPlayEndPoint),
+          saved,
+        );
+      });
     });
   });
 
   group('her update prompt', () {
-    test('build 27 reads HK and is offered the newer build', () async {
-      final update = TestflightUpdate(currentBuild: 27, isIOS: true);
-      final release = await recorded(update.fetch);
-      expect(urls(), ['GET $hkSite/app/latest.json']);
-      expect(release!.build, 28);
-      expect(
-        updateNeedFor(release, 27, DateTime.utc(2026, 10, 9)),
-        UpdateNeed.optional,
-      );
-    });
+    test(
+      'build 27 reads the library server and is offered the newer build',
+      () async {
+        final update = TestflightUpdate(currentBuild: 27, isIOS: true);
+        final release = await recorded(update.fetch);
+        expect(urls(), ['GET $librarySite/app/latest.json']);
+        expect(release!.build, 28);
+        expect(
+          updateNeedFor(release, 27, DateTime.utc(2026, 10, 9)),
+          UpdateNeed.optional,
+        );
+      },
+    );
 
     test('the startup check in 我的 goes to the TestFlight checker', () async {
       final my = MyController(
@@ -528,7 +552,7 @@ void main() {
         _FakeShieldRepository(),
       );
       expect(await recorded(() => my.checkUpdate(type: 'auto')), isTrue);
-      expect(urls(), ['GET $hkSite/app/latest.json']);
+      expect(urls(), ['GET $librarySite/app/latest.json']);
     });
 
     Future<void> pumpApp(WidgetTester tester) => tester.pumpWidget(
@@ -556,7 +580,7 @@ void main() {
       addTearDown(update.dispose);
       await tester.runAsync(() => recorded(update.check));
       await tester.pumpAndSettle();
-      expect(urls(), ['GET $hkSite/app/latest.json']);
+      expect(urls(), ['GET $librarySite/app/latest.json']);
       expect(find.text('有新版本 3.2.0 (28)'), findsOneWidget);
       expect(find.text('稍后'), findsOneWidget);
 
@@ -656,22 +680,25 @@ void main() {
     });
     tearDown(DioFactory.reset);
 
-    test('the rule catalog is fetched from the HK mirror', () async {
-      await PluginCatalogApi.getPluginList('');
-      expect(requested.single.toString(), '$hkSite/rules/index.json');
-    });
+    test(
+      'the rule catalog is fetched from the library server mirror',
+      () async {
+        await PluginCatalogApi.getPluginList('');
+        expect(requested.single.toString(), '$librarySite/rules/index.json');
+      },
+    );
 
-    test('each rule file is fetched from the HK mirror too', () async {
+    test('each rule file is fetched from that mirror too', () async {
       try {
         await PluginCatalogApi.getPlugin('', 'AGE');
       } catch (_) {
         // The fake answers with an empty list, not a rule; only the URL matters.
       }
-      expect(requested.single.toString(), '$hkSite/rules/AGE.json');
+      expect(requested.single.toString(), '$librarySite/rules/AGE.json');
     });
 
     test('her phone never set a rule repository, so the catalog and every '
-        'rule still come from the official one through HK', () async {
+        'rule still come from the official one through the mirror', () async {
       final controller = PluginsController(
         pluginJsonWriter: (_) async {},
         errorReporter: (_, __, ___) {},
@@ -680,17 +707,20 @@ void main() {
       await controller.refreshPluginCatalog();
       await controller.tryUpdatePluginByName('AGE');
       expect(requested.map((uri) => uri.toString()), [
-        '$hkSite/rules/index.json',
-        '$hkSite/rules/AGE.json',
+        '$librarySite/rules/index.json',
+        '$librarySite/rules/AGE.json',
       ]);
     });
 
-    test('her phone never picked a rules mirror, so it stays on HK', () async {
-      await Hive.box<dynamic>('setting').put('enableGitProxy', true);
-      expect(RulesMirror.current, RulesMirror.hk);
-      await PluginCatalogApi.getPluginList('');
-      expect(requested.single.toString(), '$hkSite/rules/index.json');
-    });
+    test(
+      'her phone never picked a rules mirror, so it stays on the default',
+      () async {
+        await Hive.box<dynamic>('setting').put('enableGitProxy', true);
+        expect(RulesMirror.current, RulesMirror.hk);
+        await PluginCatalogApi.getPluginList('');
+        expect(requested.single.toString(), '$librarySite/rules/index.json');
+      },
+    );
 
     // The pick is written to Hive on disk, which only completes in real time.
     Future<void> pickRulesMirror(WidgetTester tester, String label) async {
@@ -704,8 +734,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('访问加速 shows 香港镜像, and picking it again after another '
-        'mirror goes back to HK', (tester) async {
+    testWidgets('访问加速 shows 新加坡镜像, and picking it again after another '
+        'mirror goes back to it', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           navigatorKey: rootNavigatorKey,
@@ -715,7 +745,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('香港镜像'), findsOneWidget);
+      expect(find.text('新加坡镜像'), findsOneWidget);
 
       await pickRulesMirror(tester, 'ghfast');
       await tester.runAsync(() => PluginCatalogApi.getPluginList(''));
@@ -724,52 +754,55 @@ void main() {
         'https://ghfast.top/${ApiEndpoints.pluginShop}index.json',
       );
 
-      await pickRulesMirror(tester, '香港镜像');
+      await pickRulesMirror(tester, '新加坡镜像');
       await tester.runAsync(() => PluginCatalogApi.getPluginList(''));
-      expect(requested.last.toString(), '$hkSite/rules/index.json');
+      expect(requested.last.toString(), '$librarySite/rules/index.json');
       // Hive.close in tearDownAll waits on writes started under fake time.
       await tester.runAsync(() => Hive.box<dynamic>('setting').flush());
     });
 
-    testWidgets('when the rule catalog fails, 切换加速 names HK and retries '
-        'through the mirror she picks', (tester) async {
-      DioFactory.rulesRepoDio.httpClientAdapter = _RecordingAdapter(
-        requested,
-        status: 503,
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          navigatorKey: rootNavigatorKey,
-          navigatorObservers: [KazumiDialog.observer],
-          home: Scaffold(
-            body: PluginCatalogView(controller: PluginsController()),
+    testWidgets(
+      'when the rule catalog fails, 切换加速 names the mirror and retries '
+      'through the mirror she picks',
+      (tester) async {
+        DioFactory.rulesRepoDio.httpClientAdapter = _RecordingAdapter(
+          requested,
+          status: 503,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: rootNavigatorKey,
+            navigatorObservers: [KazumiDialog.observer],
+            home: Scaffold(
+              body: PluginCatalogView(controller: PluginsController()),
+            ),
           ),
-        ),
-      );
-      // Loading the catalog and saving the pick both need real time.
-      Future<void> settle() async {
-        for (var i = 0; i < 3; i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 50)),
-          );
-          await tester.pumpAndSettle();
+        );
+        // Loading the catalog and saving the pick both need real time.
+        Future<void> settle() async {
+          for (var i = 0; i < 3; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 50)),
+            );
+            await tester.pumpAndSettle();
+          }
         }
-      }
 
-      await settle();
-      expect(requested.single.toString(), '$hkSite/rules/index.json');
-      expect(find.textContaining('规则仓库加速：香港镜像'), findsOneWidget);
+        await settle();
+        expect(requested.single.toString(), '$librarySite/rules/index.json');
+        expect(find.textContaining('规则仓库加速：新加坡镜像'), findsOneWidget);
 
-      await tester.tap(find.text('切换加速'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('gh-proxy'));
-      await settle();
-      expect(
-        requested.last.toString(),
-        'https://gh-proxy.org/${ApiEndpoints.pluginShop}index.json',
-      );
-      await tester.runAsync(() => Hive.box<dynamic>('setting').flush());
-    });
+        await tester.tap(find.text('切换加速'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('gh-proxy'));
+        await settle();
+        expect(
+          requested.last.toString(),
+          'https://gh-proxy.org/${ApiEndpoints.pluginShop}index.json',
+        );
+        await tester.runAsync(() => Hive.box<dynamic>('setting').flush());
+      },
+    );
   });
 
   group('我的 page', () {
@@ -1479,6 +1512,9 @@ class _RoutingClient implements HttpClient {
   @override
   Future<HttpClientRequest> openUrl(String method, Uri url) {
     _seen.add(Seen(method, url));
+    if (url.host == Uri.parse(hkSite).host) {
+      return Future.error(SocketException('HK is retired', address: null));
+    }
     return _real.openUrl(
       method,
       url.replace(

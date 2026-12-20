@@ -22,10 +22,11 @@ class ApiEndpoints {
       'https://raw.githubusercontent.com/Predidit/KazumiRules/main/';
 
   /// 规则仓库镜像
-  // Fork: GitCode's WAF rejects the app, so personal builds mirror via our HK
-  // box (server/deploy/kazumi-rules-sync.*). Public builds can't use it.
+  // Fork: GitCode's WAF rejects the app, so personal builds mirror via the
+  // library server (server/deploy/kazumi-rules-sync.*). Public builds can't
+  // use it.
   static const String pluginShopMirror =
-      kPublicBuild ? '' : 'https://hk.kaic5504.com/rules/';
+      kPublicBuild ? '' : 'https://kazumi.kaic5504.com/rules/';
   static const String ghProxyHost = 'gh-proxy.org';
   static const String ghProxyMirror = 'https://$ghProxyHost/';
   static const String ghfastMirror = 'https://ghfast.top/';

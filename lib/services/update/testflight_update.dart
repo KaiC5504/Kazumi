@@ -91,7 +91,7 @@ class TestflightUpdate {
   static final TestflightUpdate instance = TestflightUpdate();
 
   static final latestUri = Uri.parse(
-    kPublicBuild ? '' : 'https://hk.kaic5504.com/app/latest.json',
+    kPublicBuild ? '' : 'https://kazumi.kaic5504.com/app/latest.json',
   );
   static final testflightUri = Uri.parse(
     'itms-beta://beta.itunes.apple.com/v1/app/6818711929',

@@ -3,7 +3,8 @@ import 'package:kazumi/services/network/acceleration_mode.dart';
 import 'package:kazumi/services/storage/storage.dart';
 
 enum RulesMirror implements AccelerationMode {
-  // Fork: our HK box, the personal default; public builds don't offer it.
+  // Fork: the library server's mirror, the personal default; public builds
+  // don't offer it. Still named hk because the name is the stored setting.
   hk,
   ghProxy,
   ghfast,
@@ -23,7 +24,7 @@ enum RulesMirror implements AccelerationMode {
 
   @override
   String get label => switch (this) {
-    hk => '香港镜像',
+    hk => '新加坡镜像',
     ghProxy => 'gh-proxy',
     ghfast => 'ghfast',
     gitcode => 'GitCode',

@@ -428,6 +428,9 @@ class _LobbyView extends StatelessWidget {
                         child: Observer(
                           builder: (context) {
                             controller.routeVersion.value;
+                            if (controller.router.relays.isEmpty) {
+                              return const SizedBox.shrink();
+                            }
                             return TextButton.icon(
                               onPressed: () =>
                                   showRouteSheet(context, controller),

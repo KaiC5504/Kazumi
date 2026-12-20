@@ -41,7 +41,6 @@ import 'package:kazumi/services/upscale/upscale_controller.dart';
 import 'package:logger/logger.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
-const hkSite = 'https://hk.kaic5504.com';
 const librarySite = 'https://kazumi.kaic5504.com';
 
 // Trimmed from what api.github.com returns for a release made by
@@ -207,7 +206,7 @@ void main() {
     test('rules mirror', () {
       expect(
         ApiEndpoints.pluginShopMirror,
-        kPublicBuild ? '' : '$hkSite/rules/',
+        kPublicBuild ? '' : '$librarySite/rules/',
       );
       expect(RulesMirror.choices.contains(RulesMirror.hk), !kPublicBuild);
     });
@@ -227,7 +226,7 @@ void main() {
       );
       expect(
         TestflightUpdate.latestUri.toString(),
-        kPublicBuild ? '' : '$hkSite/app/latest.json',
+        kPublicBuild ? '' : '$librarySite/app/latest.json',
       );
       expect(
         TestflightUpdate.replacesUpstream,

@@ -571,7 +571,8 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
           ),
           if (upscaleController.canBake) ..._upscaleSections(context),
           // Phones can't bake, so the route lives outside the upload section.
-          if (inject<LibraryController>().isConfigured)
+          if (inject<LibraryController>().isConfigured &&
+              inject<LibraryController>().router.relays.isNotEmpty)
             SettingsSection(
               title: Text('一起看'),
               tiles: [

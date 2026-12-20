@@ -3,7 +3,7 @@
     python summarize.py            # latest test
     python summarize.py <test id>
 
-Fetches the per-server JSON from both boxes over ssh (aliases below).
+Fetches the per-server JSON over ssh (aliases below).
 """
 
 import json
@@ -12,7 +12,7 @@ import statistics
 import subprocess
 import sys
 
-HOSTS = {"hk": "KaiCHK", "sg": "KaiCVPS"}
+HOSTS = {"sg": "KaiCVPS"}
 LABELS = {"hk": "Hong Kong (DMIT)", "sg": "Singapore (Hetzner)"}
 
 
@@ -23,7 +23,7 @@ def ssh(host: str, command: str) -> str:
 
 
 def latest_id() -> str:
-    out = ssh(HOSTS["hk"], "sudo ls -t /var/lib/netprobe/ | grep -v '^pc-' | head -1")
+    out = ssh(HOSTS["sg"], "sudo ls -t /var/lib/netprobe/ | grep -v '^pc-' | head -1")
     return out.strip().rsplit(".", 2)[0]
 
 

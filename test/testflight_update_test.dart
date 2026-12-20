@@ -138,7 +138,7 @@ void main() {
     );
     expect(
       TestflightUpdate.latestUri.toString(),
-      'https://hk.kaic5504.com/app/latest.json',
+      'https://kazumi.kaic5504.com/app/latest.json',
     );
   });
 

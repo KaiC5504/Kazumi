@@ -305,10 +305,11 @@ class LibraryController implements OfflinePlaybackHooks {
   /// [SettingsKeys.librarySyncPlayEndPoint] is only set while the server
   /// offers TLS, because the player requests TLS from exactly that endpoint.
   Future<void> _applyConfig(LibraryConfig config) async {
-    await GStorage.putSetting<String>(
-      SettingsKeys.libraryMirrors,
-      config.mirrors.join('\n'),
-    );
+    final mirrors = config.mirrors.join('\n');
+    final relaysChanged =
+        mirrors != GStorage.getSetting(SettingsKeys.libraryMirrors);
+    await GStorage.putSetting<String>(SettingsKeys.libraryMirrors, mirrors);
+    if (relaysChanged) runInAction(() => routeVersion.value++);
     await GStorage.putSetting<String>(SettingsKeys.libraryRoom, config.room);
     if (config.syncPlayEndPoint.isEmpty) return;
     await GStorage.putSetting<String>(
