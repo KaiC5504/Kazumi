@@ -1,8 +1,8 @@
 [Unit]
-Description=Refresh the KazumiRules mirror weekly
+Description=Refresh the KazumiRules mirror daily
 
 [Timer]
-OnCalendar=weekly
+OnCalendar=daily
 RandomizedDelaySec=1h
 Persistent=true
 

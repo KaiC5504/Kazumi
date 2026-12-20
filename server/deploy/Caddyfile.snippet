@@ -9,11 +9,29 @@ kazumi.kaic5504.com {
 		reverse_proxy 127.0.0.1:8771
 	}
 
-	# Speed and route diagnostics (server/netprobe); the page lives on hk.
+	# Speed and route diagnostics (server/netprobe).
 	@netprobe path /speed /speed/*
 	handle @netprobe {
 		reverse_proxy 127.0.0.1:8780 {
 			flush_interval -1
+		}
+	}
+
+	# latest.json for the app's update prompt; written by
+	# `scripts/testflight.py publish-latest`.
+	handle_path /app/* {
+		header Cache-Control no-store
+		root * /srv/kazumi-app
+		file_server
+	}
+
+	# Official rule catalog for mainland China, where GitHub raw is blocked and
+	# GitCode's WAF rejects the app. Refreshed daily by kazumi-rules-sync.timer.
+	handle_path /rules/* {
+		header Cache-Control "public, max-age=300"
+		root * /srv/kazumi-rules
+		file_server {
+			hide .git
 		}
 	}
 
