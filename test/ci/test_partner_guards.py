@@ -59,6 +59,10 @@ class BuildConfigGuardTest(GuardCase):
         self.assertProblem("pubspec.yaml pins", self.problems(
             self.rewrite("pubspec.yaml", r"^  flutter: \S+", "  flutter: 9.9.9")))
 
+    def test_upstream_floor_bump_needs_the_workflow(self):
+        self.assertProblem("pubspec.yaml pins", self.problems(
+            self.rewrite("pubspec.yaml", r"^  flutter: \S+", '  flutter: ">=9.9.9"')))
+
     def test_workflow_on_a_different_flutter(self):
         self.assertProblem("pubspec.yaml pins", self.problems(
             self.rewrite(WORKFLOW, r"flutter-version: \S+", "flutter-version: 9.9.9")))

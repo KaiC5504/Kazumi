@@ -268,8 +268,9 @@ def guard_builds() -> list[str]:
     # An upstream Flutter bump lands in pubspec.yaml; her build only follows it once
     # someone changes the workflow on purpose.
     flutter = re.findall(r"^\s*flutter-version:\s*['\"]?(\d+\.\d+\.\d+)['\"]?\s*$", live, re.M)
-    pubspec = re.search(r"^  flutter: (\S+)", (ROOT / "pubspec.yaml").read_text(encoding="utf-8"),
-                        re.M)
+    # Upstream writes a floor (">=3.50.3"); the workflow must build that exact version.
+    pubspec = re.search(r"^  flutter: ['\"]?(?:>=)?\s*(\d+\.\d+\.\d+)",
+                        (ROOT / "pubspec.yaml").read_text(encoding="utf-8"), re.M)
     pinned = [pubspec.group(1)] if pubspec else []
     if flutter != pinned:
         problems.append(f"{BUILD_CONFIG} builds with Flutter {flutter}, but pubspec.yaml pins {pinned}")
@@ -380,7 +381,7 @@ def app_tests() -> bool:
         "KAZUMI_LIBRARY_DATA": str(data),
         "KAZUMI_VIEW_KEY": view_key,
         "KAZUMI_ADMIN_KEY": admin_key,
-        "KAZUMI_SYNCPLAY_ENDPOINT": "hk.kaic5504.com:8999",
+        "KAZUMI_SYNCPLAY_ENDPOINT": "kazumi.kaic5504.com:8999",
         "KAZUMI_SYNCPLAY_TLS": "1",
         "KAZUMI_SYNCPLAY_ROOM": "partner-check",
     }
