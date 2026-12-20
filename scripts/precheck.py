@@ -8,7 +8,8 @@ assets for files App Store Connect rejects as unsigned code.
 
 Exit 0: go straight to the TestFlight build.
 Exit 2: the native side changed (dependencies, ios/, signing), so run the iOS compile
-        check first: gh workflow run ios-check.yaml -R KaiC5504/Kazumi --ref <branch>
+        check first: python scripts/mac.py build (or, without the Mac,
+        gh workflow run ios-check.yaml -R KaiC5504/Kazumi --ref <branch>)
 Exit 1: a check failed.
 """
 
@@ -208,7 +209,8 @@ def main() -> int:
         print(f"  FAILED: {', '.join(failed)}")
         return 1
     if native:
-        print("  native side changed, run the iOS compile check before the TestFlight build:")
+        print("  native side changed, run the iOS compile check (python scripts/mac.py build)"
+              " before the TestFlight build:")
         for f in native:
             print(f"    {f}")
         return 2
