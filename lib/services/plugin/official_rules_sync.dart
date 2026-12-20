@@ -24,11 +24,15 @@ Future<({int installed, int updated})> syncOfficialRules(
     for (final plugin in controller.pluginList) pluginNameKey(plugin.name),
   };
 
+  final offered = [
+    for (final item in catalog) item.name,
+    ...keptDeprecatedRules,
+  ];
   var installed = 0;
-  for (final item in catalog) {
-    final key = pluginNameKey(item.name);
+  for (final name in offered) {
+    final key = pluginNameKey(name);
     if (present.contains(key) || known.contains(key)) continue;
-    final result = await controller.tryUpdatePluginByName(item.name);
+    final result = await controller.tryUpdatePluginByName(name);
     if (result == PluginUpdateResult.updated) {
       installed++;
       present.add(key);
@@ -43,10 +47,10 @@ Future<({int installed, int updated})> syncOfficialRules(
   }
 
   // Failed installs stay unknown so the next launch retries them.
-  final catalogKeys = {for (final item in catalog) pluginNameKey(item.name)};
+  final offeredKeys = {for (final name in offered) pluginNameKey(name)};
   await GStorage.putSetting<String>(
     SettingsKeys.officialRulesKnown,
-    {...known, ...catalogKeys.intersection(present)}.join('\n'),
+    {...known, ...offeredKeys.intersection(present)}.join('\n'),
   );
 
   var updated = 0;
@@ -81,6 +85,11 @@ Future<void> syncOfficialRulesWithFeedback(
     );
   }
 }
+
+/// Marked deprecated upstream but still working. The catalog index skips
+/// deprecated rules, so these are fetched from the repository by name. They
+/// get no updates, since updates follow the catalog.
+const keptDeprecatedRules = ['xfdmnext'];
 
 /// Hand-picked: the measured numbers tie on most of these sources, so their
 /// order is a judgement call rather than something the badge data decides.
