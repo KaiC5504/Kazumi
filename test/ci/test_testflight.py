@@ -118,9 +118,10 @@ class ShippedTest(unittest.TestCase):
 
 
 class StartTest(unittest.TestCase):
-    def start(self, shell, *argv, passed=True):
+    def start(self, shell, *argv, passed=True, require=True):
         with mock.patch.object(tf, "run", shell), mock.patch.object(tf.time, "sleep"), \
-                mock.patch.object(tf, "partner_check_passed", return_value=passed):
+                mock.patch.object(tf, "partner_check_passed", return_value=passed), \
+                mock.patch.object(tf, "REQUIRE_PARTNER_CHECK", require):
             return call(tf.cmd_start, list(argv))
 
     def dispatches(self, shell):
@@ -172,6 +173,12 @@ class StartTest(unittest.TestCase):
         code, out = self.start(shell, passed=False)
         self.assertEqual((1, []), (code, self.dispatches(shell)))
         self.assertIn("partner_check", out)
+
+    def test_starts_without_the_partner_check_while_it_is_paused(self):
+        shell = FakeShell(after_dispatch=self.queued(tf.UPLOAD))
+        code, out = self.start(shell, passed=False, require=False)
+        self.assertEqual(0, code, out)
+        self.assertEqual(1, len(self.dispatches(shell)))
 
     def test_refuses_when_behind_upstream(self):
         shell = FakeShell(behind=3)

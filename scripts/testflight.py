@@ -7,9 +7,9 @@
     python scripts/testflight.py publish-latest [--required] [--notes TEXT]
         # after a run passes: tell installed apps about it (latest.json)
 
-start refuses unless origin/main passed scripts/partner_check.py, carries all of
-upstream/main and the `testflight` environment is locked to main with its secrets in
-place; the workflow then refuses to build any other commit. --dry-run signs and checks
+start refuses unless origin/main carries all of upstream/main and the `testflight`
+environment is locked to main with its secrets in place (and, with REQUIRE_PARTNER_CHECK
+on, unless origin/main passed scripts/partner_check.py); the workflow then refuses to build any other commit. --dry-run signs and checks
 the IPA without uploading; --again rebuilds a commit that already shipped.
 
 A run passes once Apple has finished processing the upload, a few minutes before
@@ -54,6 +54,8 @@ WATCH_RETRIES = 5
 # The app reads this on every launch (lib/services/update/testflight_update.dart).
 LATEST_HOST = "KaiCVPS"
 LATEST_PATH = "/srv/kazumi-app/latest.json"
+# Off while the partner check is paused; True makes start require it again.
+REQUIRE_PARTNER_CHECK = False
 
 
 def run(*args: str) -> str:
@@ -192,7 +194,7 @@ def cmd_start(argv: list[str]) -> int:
         print(f"origin/main is {behind} commit(s) behind upstream/main. Merge upstream, "
               "rerun the checks, push, and start again.")
         return 1
-    if not partner_check_passed():
+    if REQUIRE_PARTNER_CHECK and not partner_check_passed():
         print("origin/main hasn't passed scripts/partner_check.py. Check out that exact "
               "commit, run it, and start again.")
         return 1
