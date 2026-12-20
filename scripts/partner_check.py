@@ -182,16 +182,17 @@ KNOWN_FLAGS = {
 }
 
 PUBLIC_MUST_FAIL = {
-    "built-in addresses in her build the update prompt reads latest.json on HK "
-    "and opens TestFlight",
-    "built-in addresses in her build rules come through the HK mirror, which is "
-    "on by default",
+    "built-in addresses in her build the update prompt reads latest.json on the "
+    "library server and opens TestFlight",
+    "built-in addresses in her build rules come through the library server "
+    "mirror, on by default",
     "我的 page shows 一起看 and opens it (400 px)",
     "我的 page shows 一起看 and opens it (1200 px)",
     "我的 page with watch history still shows 一起看 and opens it (400 px)",
     "我的 page with watch history still shows 一起看 and opens it (1200 px)",
     "下载设置 on the PC still offers 一起看片库 and 云端超分",
-    "rules in China her phone never picked a rules mirror, so it stays on HK",
+    "rules in China her phone never picked a rules mirror, so it stays on the "
+    "default",
 }
 
 FLAG_RE = re.compile(r"fromEnvironment\(\s*['\"]([A-Za-z0-9_]+)['\"]")
